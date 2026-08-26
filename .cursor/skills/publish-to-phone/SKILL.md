@@ -139,5 +139,5 @@ Ask the user (or drive via instructions) to verify:
 - Read [`docs/android-build.md`](../../../docs/android-build.md) if anything conflicts with this skill.
 - Do not run Buildozer on native Windows Python.
 - Do not exclude gameplay `assets/sprites` or `assets/audio` from the sync.
-- Do not require Play Console, keystores, or AAB unless the user explicitly asks.
+- Play Store AAB / signing is documented in [`docs/play-store-release.md`](../../../docs/play-store-release.md). Do not invent a second flow.
 - After success, reply with: APK path, install method used, and any failed smoke items.

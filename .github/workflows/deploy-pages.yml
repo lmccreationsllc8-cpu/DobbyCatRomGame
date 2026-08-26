@@ -121,6 +121,8 @@ jobs:
               if 'id="dobby-web-smooth"' in text:
                   print("mobile smooth css ok")
           PY
+          # Public privacy policy for Play Console (same Pages host as the web game).
+          cp docs/privacy.html web_src/build/web/privacy.html
           ls -la web_src/build/web
           grep -n "web_src.tar.gz\|fb_ar\|fb_width\|fb_height" web_src/build/web/index.html | head -8
 

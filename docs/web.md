@@ -8,6 +8,10 @@ After the GitHub Actions workflow succeeds and Pages is enabled:
 
 `https://lmccreationsllc8-cpu.github.io/DobbyCatRomGame/`
 
+Privacy policy (same host, after Pages deploy):
+
+`https://lmccreationsllc8-cpu.github.io/DobbyCatRomGame/privacy.html`
+
 ## Enable GitHub Pages (one-time)
 
 1. Repo → **Settings** → **Pages**

@@ -1,14 +1,41 @@
-# Booth Blaster — Android debug APK (Buildozer)
+# Booth Blaster — Android builds (Buildozer)
 
-Build a sideloadable **debug APK** with **Buildozer** inside **WSL2 Ubuntu**. Buildozer / python-for-android do not run natively on Windows.
+Two tracks:
 
-The current build configuration is:
+| Track | Command | Artifact | Use |
+|-------|---------|----------|-----|
+| **Debug sideload** | `buildozer android debug` (or Docker helper) | APK | Phone UAT |
+| **Play Store** | `buildozer android release` with signing env | **AAB** | [play-store-release.md](play-store-release.md) |
 
-- App version: `0.1.10`
+Buildozer / python-for-android do not run natively on Windows. Use **WSL2 Ubuntu** or **Colima/Docker** on Mac.
+
+Current `buildozer.spec` highlights:
+
+- App version: see `version` in `buildozer.spec` (bump every store upload)
 - Target API: Android 35; minimum API: Android 24
 - ABI: `arm64-v8a`
 - NDK: r28b, with `p4a.branch = develop`, for 16 KB page-size support
 - Runtime: Python 3.11.11 and the local `pygame-ce` recipe
+- `android.release_artifact = aab`, `android.debug_artifact = apk`
+- No `INTERNET` permission (offline game)
+
+## Mac (Colima / Docker)
+
+Debug APK:
+
+```bash
+docker context use colima
+docker run --rm --privileged \
+  -v "$PWD:/src" -v booth-buildozer-home:/home/builder \
+  booth-buildozer:local \
+  bash /src/tools/docker_build_apk.sh
+```
+
+Release AAB (keystore env vars — see [play-store-release.md](play-store-release.md)):
+
+```bash
+./tools/docker_build_release.sh
+```
 
 ## Prerequisites (Windows host)
 
@@ -79,7 +106,7 @@ buildozer android debug
 Debug APK lands at:
 
 ```text
-bin/boothblaster-0.1.10-arm64-v8a-debug.apk
+bin/boothblaster-<version>-arm64-v8a-debug.apk
 ```
 
 (Exact name follows `package.name` + `version` + arch in `buildozer.spec`.)
@@ -99,7 +126,7 @@ Run both checks in WSL after the APK is built. The first checks APK ZIP alignmen
 
 ```bash
 cd ~/DobbyCatRomGame
-APK=bin/boothblaster-0.1.10-arm64-v8a-debug.apk
+APK=$(ls bin/boothblaster-*-arm64-v8a-debug.apk | head -n1)
 SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
 NDK_ROOT="$HOME/.buildozer/android/platform/android-ndk-r28b"
 
@@ -120,7 +147,7 @@ Package id: `org.dobbycat.boothblaster` (portrait, arm64-v8a).
 
 ## Notes
 
-- This process intentionally produces a sideloadable debug APK; it does not configure signing or an AAB.
+- Debug sideload APKs are debug-flagged. Play uploads must use the **release AAB** path in [play-store-release.md](play-store-release.md).
 - APK requirements are pinned host/runtime Python 3.11.11 plus `pygame-ce` only (no numpy / Pillow).
 - Android packaging keeps WAV and OGG audio but excludes `assets/reference`, development tools, tests, docs, and investigation helpers.
 - Keyboard + gamepad still work on desktop; phone uses touch + Android Back (hold for quit).

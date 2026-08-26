@@ -6,6 +6,9 @@ __pycache__/
 bin/
 *.apk
 *.aab
+*.keystore
+*.jks
+keystores/
 _apk_*/
 _apk_libs/
 *.log

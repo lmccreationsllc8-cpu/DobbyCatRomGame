@@ -167,5 +167,53 @@ class RuntimeMappingTests(unittest.TestCase):
         self.assertEqual(missing, [])
 
 
+def _png_header(path: Path) -> tuple[int, int, int]:
+    """Return (width, height, color_type) from a PNG IHDR chunk."""
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise AssertionError(f"{path} is not a PNG")
+    width = int.from_bytes(data[16:20], "big")
+    height = int.from_bytes(data[20:24], "big")
+    color_type = data[25]
+    return width, height, color_type
+
+
+class PlayStorePrepTests(unittest.TestCase):
+    def test_privacy_policy_is_self_contained(self) -> None:
+        text = (ROOT / "docs" / "privacy.html").read_text(encoding="utf-8")
+        self.assertIn("Booth Blaster Privacy Policy", text)
+        self.assertIn("No accounts or sign-in", text)
+        self.assertIn("Laser Monkey Collectables", text)
+        self.assertNotIn("TODO", text)
+
+    def test_store_listing_art_matches_play_specs(self) -> None:
+        store = ROOT / "assets" / "store"
+        icon_w, icon_h, icon_ct = _png_header(store / "icon-512.png")
+        self.assertEqual((icon_w, icon_h), (512, 512))
+        self.assertEqual(icon_ct, 6)  # RGBA
+        feat_w, feat_h, _ = _png_header(store / "feature-graphic.png")
+        self.assertEqual((feat_w, feat_h), (1024, 500))
+        for name in ("screenshot-01-title.png", "screenshot-02-play.png"):
+            w, h, _ = _png_header(store / name)
+            self.assertEqual((w, h), (1080, 1920), name)
+
+    def test_launcher_icon_is_rgba(self) -> None:
+        width, height, color_type = _png_header(ROOT / "assets" / "icon.png")
+        self.assertEqual((width, height), (512, 512))
+        self.assertEqual(color_type, 6)
+
+    def test_buildozer_is_play_shaped(self) -> None:
+        spec = (ROOT / "buildozer.spec").read_text(encoding="utf-8")
+        self.assertIn("android.release_artifact = aab", spec)
+        self.assertIn("android.debug_artifact = apk", spec)
+        assigned = [
+            line.split("=", 1)[1].strip()
+            for line in spec.splitlines()
+            if line.startswith("android.permissions")
+        ]
+        self.assertEqual(assigned, [""])
+        self.assertTrue(all("INTERNET" not in value for value in assigned))
+
+
 if __name__ == "__main__":
     unittest.main()

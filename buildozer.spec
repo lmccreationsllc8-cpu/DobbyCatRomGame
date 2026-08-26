@@ -13,7 +13,7 @@ package.domain = org.dobbycat
 source.dir = .
 
 # (list) Runtime source files to include. Keep WAV for Android audio playback.
-source.include_exts = py,png,jpg,jpeg,wav,ogg,ttf,otf,json,txt,md
+source.include_exts = py,png,jpg,jpeg,wav,ogg,ttf,otf,json,txt
 
 # (list) Runtime asset trees (do not broadly include assets/reference)
 source.include_patterns = assets/audio/*,assets/fonts/*,assets/sprites/*,assets/icon.png
@@ -77,8 +77,20 @@ p4a.bootstrap = sdl2
 android.accept_sdk_license = True
 android.build_tools_version = 35.0.0
 
-# (bool) If True, skip stripping debug symbols
-#android.skip_strip = False
+# Offline arcade. Do not add INTERNET — Data safety must match the binary.
+# Leave empty so p4a does not inject a network permission by default.
+android.permissions =
+
+# Play Store uploads are App Bundles. Sideload keeps a debug APK.
+android.release_artifact = aab
+android.debug_artifact = apk
+
+# Release signing uses python-for-android env vars (never commit passwords):
+#   P4A_RELEASE_KEYSTORE=/absolute/path/to/boothblaster-upload.keystore
+#   P4A_RELEASE_KEYSTORE_PASSWD=...
+#   P4A_RELEASE_KEYALIAS=boothblaster
+#   P4A_RELEASE_KEYALIAS_PASSWD=...
+# Then: buildozer android release  (or ./tools/docker_build_release.sh)
 
 [buildozer]
 
