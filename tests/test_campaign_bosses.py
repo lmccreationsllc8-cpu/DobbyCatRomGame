@@ -88,8 +88,11 @@ class CampaignBossTests(unittest.TestCase):
 
         inp = InputState()
         game.update(0.016, inp)
-        self.assertGreater(game.victory_timer, 0.0)
+        # 4-wave credit sticks, but the run continues into overflow formations.
         self.assertTrue(game.campaign_won)
+        self.assertEqual(game.victory_timer, 0.0)
+        self.assertFalse(game.game_over)
+        self.assertEqual(game.wave.index, CAMPAIGN_WAVES + 1)
 
     def test_parent_kinds_and_bolt_kinds(self) -> None:
         self.assertIn(EnemyKind.BOSS_PARENT_A, _PARENT_KINDS)

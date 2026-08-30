@@ -80,8 +80,8 @@ PRACTICE_SKINS = frozenset({"player_dobby_thriller.png"})
 _SKIN_STORE = "player_skin.txt"
 
 CAMPAIGN_WAVES = 4
-# Perfect clear: w1 1140 + w2 1310 + w3 1450 + w4 800 = 4700
-# (formations + pillows + bosses + clear/victory bonuses; wave 4 is boss-only).
+# Four-wave credit (formations + pillows + bosses + clear bonuses; wave 4 is
+# parents-only). Overflow waves after Parents can climb toward the DBY ceiling.
 CAMPAIGN_MAX_SCORE = 4700
 
 # Base shoot chance per second; LINECUTTER fires ~1.25× adult cadence.
@@ -91,6 +91,11 @@ _SHOOT_RATES = {
     EnemyKind.ADULT: _SHOOT_RATE_ADULT,
     EnemyKind.LINECUTTER: _SHOOT_RATE_ADULT * 1.25,
     EnemyKind.SELFIE: _SHOOT_RATE_ADULT,
+    EnemyKind.TEEN: _SHOOT_RATE_ADULT * 0.85,
+    EnemyKind.GLOWSTICK: _SHOOT_RATE_ADULT * 0.9,
+    EnemyKind.BOX: _SHOOT_RATE_ADULT * 0.5,
+    EnemyKind.ZIPTIE: _SHOOT_RATE_ADULT * 0.65,
+    EnemyKind.MECHA: _SHOOT_RATE_ADULT,
 }
 
 _PARENT_KINDS = frozenset({EnemyKind.BOSS_PARENT_A, EnemyKind.BOSS_PARENT_B})
@@ -162,7 +167,11 @@ BOSS_CALLOUTS = {
     3: ("Cookies won't save you!", "Here comes the Nana of Annihilation!"),
     4: ("Oh no...", "It's the crazy Cat Parents!"),
 }
-BOSS_CALLOUT_DURATION = 2.4
+# Overlays stay up for a beat; gameplay does not freeze under them.
+BOSS_CALLOUT_DURATION = 0.9
+WAVE_CLEAR_FLASH = 0.45
+HIT_FLASH_DURATION = 0.12
+SELFIE_ALIGN_PX = 80
 
 
 def load_player_skin_index() -> int:
@@ -307,6 +316,16 @@ class Bolt:
 
 
 @dataclass
+class EnemyShot:
+    kind: str
+    vy: float
+    w: int
+    h: int
+    volley: int = 0
+    volley_gap: float = 0.12
+
+
+@dataclass
 class Enemy:
     kind: EnemyKind
     x: float
@@ -316,6 +335,10 @@ class Enemy:
     row: int = 0
     sprite_key: str = ""
     armored: bool = False  # MECHA: first hit chips armor, no HP loss
+    max_hp: int = 0
+    hit_flash: float = 0.0
+    volley_left: int = 0
+    volley_timer: float = 0.0
     # Independent march state (used by wave-4 parents).
     march_dir: float = 1.0
     step_timer: float = 0.0
@@ -509,6 +532,9 @@ class BoothBlaster:
             )
             self._sprites["treat"] = _load_sprite("proj_treat.png", (_sx(40), _sx(40)), (230, 160, 70))
             self._sprites["net"] = _load_sprite("proj_net.png", (_sx(44), _sx(44)), (90, 200, 255))
+            glow = self._sprites["enemy_bolt"].copy()
+            glow.fill((70, 220, 40, 0), special_flags=pygame.BLEND_RGBA_ADD)
+            self._sprites["glow_bolt"] = glow
             self._asset_phase = 1
             return True
         if self._asset_phase == 1:
@@ -684,8 +710,8 @@ class BoothBlaster:
         self.wave.clear_timer = 0.0
         self._spawn_barriers()
 
-        # Final wave is parents-only — no formation or pillow; show callout first.
-        if wave_index >= CAMPAIGN_WAVES:
+        # First visit to wave 4 is parents-only. Overflow (after credit) uses formations.
+        if wave_index == CAMPAIGN_WAVES and not self.campaign_won:
             self.wave.boss_pending = True
             self.won_wave_flash = BOSS_CALLOUT_DURATION
             return
@@ -704,16 +730,18 @@ class BoothBlaster:
                 sprite_key = ""
                 if kind == EnemyKind.MAID:
                     sprite_key = random.choice(MAID_SPRITES).replace(".png", "")
+                hp = stats["hp"] + (wave_index - 1) // 3
                 self.enemies.append(
                     Enemy(
                         kind=kind,
                         x=origin_x + c * gap_x,
                         y=top + r * gap_y,
-                        hp=stats["hp"] + (wave_index - 1) // 3,
+                        hp=hp,
                         col=c,
                         row=r,
                         sprite_key=sprite_key,
                         armored=(kind == EnemyKind.MECHA),
+                        max_hp=hp,
                     )
                 )
 
@@ -725,6 +753,7 @@ class BoothBlaster:
                 x=-pillow["w"] / 2,
                 y=PILLOW_FLY_Y,
                 hp=pillow["hp"],
+                max_hp=pillow["hp"],
                 col=-1,
                 row=-1,
             )
@@ -740,19 +769,19 @@ class BoothBlaster:
             stats = ENEMY_STATS[EnemyKind.BOSS]
             hp = stats["hp"] + (wave - 1) * 4
             self.enemies = [
-                Enemy(kind=EnemyKind.BOSS, x=WIDTH / 2, y=_sx(320), hp=hp, col=0, row=0)
+                Enemy(kind=EnemyKind.BOSS, x=WIDTH / 2, y=_sx(320), hp=hp, max_hp=hp, col=0, row=0)
             ]
         elif wave == 2:
             stats = ENEMY_STATS[EnemyKind.BOSS_KITTEN]
             hp = stats["hp"] + (wave - 1) * 4
             self.enemies = [
-                Enemy(kind=EnemyKind.BOSS_KITTEN, x=WIDTH / 2, y=_sx(300), hp=hp, col=0, row=0)
+                Enemy(kind=EnemyKind.BOSS_KITTEN, x=WIDTH / 2, y=_sx(300), hp=hp, max_hp=hp, col=0, row=0)
             ]
         elif wave == 3:
             stats = ENEMY_STATS[EnemyKind.BOSS_NANA]
             hp = stats["hp"] + (wave - 1) * 4
             self.enemies = [
-                Enemy(kind=EnemyKind.BOSS_NANA, x=WIDTH / 2, y=_sx(300), hp=hp, col=0, row=0)
+                Enemy(kind=EnemyKind.BOSS_NANA, x=WIDTH / 2, y=_sx(300), hp=hp, max_hp=hp, col=0, row=0)
             ]
         else:
             # Match Nana cadence; two independent actors make this the hardest fight.
@@ -766,6 +795,7 @@ class BoothBlaster:
                     x=WIDTH / 2 - _sx(180),
                     y=_sx(300),
                     hp=hp_a,
+                    max_hp=hp_a,
                     col=0,
                     row=0,
                     march_dir=1.0,
@@ -777,6 +807,7 @@ class BoothBlaster:
                     x=WIDTH / 2 + _sx(180),
                     y=_sx(300),
                     hp=hp_b,
+                    max_hp=hp_b,
                     col=1,
                     row=0,
                     march_dir=-1.0,
@@ -1024,12 +1055,16 @@ class BoothBlaster:
                 return self._apply_pause_action(self._pause_menu.confirm())
             return self
 
-        freeze_idle = self._entering_score or self.victory_timer > 0
+        # Victory fanfare still holds the kiosk clock; initials must tick so a
+        # walk-away picker returns to attract.
+        freeze_idle = self.victory_timer > 0
         if inp.any_activity:
             self.idle_timer = 0.0
         elif not freeze_idle:
             self.idle_timer += dt
             if self.idle_timer >= IDLE_QUIT_SECONDS:
+                if self._entering_score:
+                    self._abandon_initials()
                 self.exit_requested = True
                 return None
 
@@ -1072,7 +1107,6 @@ class BoothBlaster:
             self.won_wave_flash -= dt
             if self.won_wave_flash <= 0 and self.wave.boss_pending:
                 self._spawn_boss()
-            return self
 
         # Player
         self.player.cooldown = max(0.0, self.player.cooldown - dt)
@@ -1144,24 +1178,11 @@ class BoothBlaster:
         for e in marchers:
             rate = self._shoot_rate_for(e)
             if rate is not None and random.random() < rate * dt:
-                if e.is_parent:
-                    bolt_kind = random.choice(("treat", "net"))
-                    bw, bh = (_sx(40), _sx(40)) if bolt_kind == "treat" else (_sx(44), _sx(44))
-                else:
-                    bolt_kind = "paw"
-                    bw, bh = _sx(34), _sx(34)
-                self.bolts.append(
-                    Bolt(
-                        e.x,
-                        e.y + e.stats["h"] / 2,
-                        self.ENEMY_BOLT_SPEED,
-                        False,
-                        kind=bolt_kind,
-                        w=bw,
-                        h=bh,
-                    )
-                )
-                audio.play("enemy_shoot", volume=0.45)
+                self._emit_enemy_shot(e)
+        self._tick_enemy_volleys(dt)
+        for e in self.enemies:
+            if e.hit_flash > 0:
+                e.hit_flash = max(0.0, e.hit_flash - dt)
 
         # Pillow flyers drift across; despawn off-screen (no score)
         edge = _sx(20)
@@ -1182,19 +1203,33 @@ class BoothBlaster:
 
         self._resolve_collisions()
 
-        # Wave clear → boss → next wave (or victory after final boss)
-        if not self.enemies and not self.game_over and self.won_wave_flash <= 0 and self.victory_timer <= 0:
+        # Wave clear → boss → next wave (pillow flyers never gate this).
+        if (
+            not self._has_formation()
+            and not self.game_over
+            and self.won_wave_flash <= 0
+            and self.victory_timer <= 0
+        ):
             if self.wave.boss_active:
-                if self.wave.index >= CAMPAIGN_WAVES:
-                    self._start_victory()
+                if self.wave.index >= CAMPAIGN_WAVES and not self.campaign_won:
+                    self._credit_parents_and_continue()
                 else:
                     self.wave.boss_active = False
                     self.wave.index += 1
-                    self.won_wave_flash = 1.2
+                    self.won_wave_flash = WAVE_CLEAR_FLASH
                     self.score += 100
-                    self.wave.clear_timer = 1.2
+                    self.wave.clear_timer = WAVE_CLEAR_FLASH
                     audio.play("boss_defeat")
                     audio.play_music("game")
+            elif (
+                (self.campaign_won or self.wave.index > CAMPAIGN_WAVES)
+                and self.wave.clear_timer <= 0
+            ):
+                self.wave.index += 1
+                self.score += 50
+                self.won_wave_flash = WAVE_CLEAR_FLASH
+                self.wave.clear_timer = WAVE_CLEAR_FLASH
+                audio.play("wave_clear")
             elif not self.wave.boss_pending and self.wave.clear_timer <= 0:
                 self.wave.boss_pending = True
                 self.won_wave_flash = BOSS_CALLOUT_DURATION
@@ -1207,9 +1242,8 @@ class BoothBlaster:
                 self.wave.clear_timer <= 0
                 and not self.wave.boss_pending
                 and not self.wave.boss_active
-                and not self.enemies
+                and not self._has_formation()
                 and self.victory_timer <= 0
-                and not self.campaign_won
             ):
                 self._spawn_wave(self.wave.index)
 
@@ -1231,9 +1265,96 @@ class BoothBlaster:
 
         return self
 
+    def _has_formation(self) -> bool:
+        return any(not e.is_flyer for e in self.enemies)
+
+    def _wave_hud_text(self) -> str:
+        if self.wave.index <= CAMPAIGN_WAVES:
+            return f"WAVE {self.wave.index}/{CAMPAIGN_WAVES}"
+        return f"WAVE {self.wave.index}"
+
+    def _boss_hp_ratios(self) -> list[float]:
+        ratios: list[float] = []
+        for e in self.enemies:
+            if e.kind not in _BOSS_KINDS:
+                continue
+            cap = e.max_hp or e.hp or 1
+            ratios.append(max(0.0, min(1.0, e.hp / cap)))
+        return ratios
+
+    def _credit_parents_and_continue(self) -> None:
+        """4-wave credit, then keep the same formations going."""
+        self.wave.boss_active = False
+        self.campaign_won = True
+        self.wave.index += 1
+        self.score += 100
+        self.won_wave_flash = WAVE_CLEAR_FLASH
+        self.wave.clear_timer = WAVE_CLEAR_FLASH
+        audio.play("boss_defeat")
+        audio.play_music("game")
+        audio.play("victory_fanfare")
+        self._show_banner("BOOTH CLEARED - you beat the Cat Parents!", 1.6)
+
+    def _enemy_bolt_spec(self, e: Enemy) -> EnemyShot:
+        speed = self.ENEMY_BOLT_SPEED
+        if e.kind == EnemyKind.ZIPTIE:
+            return EnemyShot("net", speed * 0.85, _sx(44), _sx(44))
+        if e.kind == EnemyKind.BOX:
+            return EnemyShot("paw", speed * 0.55, _sx(40), _sx(40))
+        if e.kind == EnemyKind.GLOWSTICK:
+            return EnemyShot("glow", speed * 1.55, _sx(38), _sx(38))
+        if e.kind == EnemyKind.TEEN:
+            return EnemyShot("paw", speed, _sx(34), _sx(34), volley=1)
+        if e.kind == EnemyKind.MECHA:
+            return EnemyShot("paw", speed * 0.9, _sx(42), _sx(42))
+        return EnemyShot("paw", speed, _sx(34), _sx(34))
+
+    def _emit_enemy_shot(self, e: Enemy, *, followup: bool = False) -> None:
+        if e.is_parent:
+            bolt_kind = random.choice(("treat", "net"))
+            bw, bh = (_sx(40), _sx(40)) if bolt_kind == "treat" else (_sx(44), _sx(44))
+            vy = self.ENEMY_BOLT_SPEED
+            volley = 0
+            gap = 0.12
+        else:
+            spec = self._enemy_bolt_spec(e)
+            bolt_kind, vy, bw, bh = spec.kind, spec.vy, spec.w, spec.h
+            volley, gap = spec.volley, spec.volley_gap
+        self.bolts.append(
+            Bolt(
+                e.x,
+                e.y + e.stats["h"] / 2,
+                vy,
+                False,
+                kind=bolt_kind,
+                w=bw,
+                h=bh,
+            )
+        )
+        if not followup and volley > 0 and e.volley_left <= 0:
+            e.volley_left = volley
+            e.volley_timer = gap
+        audio.play("enemy_shoot", volume=0.45)
+
+    def _tick_enemy_volleys(self, dt: float) -> None:
+        for e in self.enemies:
+            if e.volley_left <= 0:
+                continue
+            e.volley_timer -= dt
+            if e.volley_timer <= 0:
+                e.volley_left -= 1
+                if e.volley_left > 0:
+                    e.volley_timer = 0.12
+                self._emit_enemy_shot(e, followup=True)
+
     def _shoot_rate_for(self, e: Enemy) -> Optional[float]:
         if e.kind in _BOSS_KINDS:
             return boss_shoot_rate(self.wave.index)
+        if e.kind == EnemyKind.MECHA and e.armored:
+            return None
+        if e.kind == EnemyKind.SELFIE:
+            if abs(e.x - self.player.x) > _sx(SELFIE_ALIGN_PX):
+                return None
         return _SHOOT_RATES.get(e.kind)
 
     def _march_enemies(self, marchers: Optional[list[Enemy]] = None) -> None:
@@ -1331,9 +1452,11 @@ class BoothBlaster:
                         # MECHA armor chip: first hit while armored strips armor only
                         if e.armored:
                             e.armored = False
+                            e.hit_flash = HIT_FLASH_DURATION
                             audio.play("hit")
                             break
                         e.hp -= 1
+                        e.hit_flash = HIT_FLASH_DURATION
                         if e.hp <= 0:
                             self.score += e.stats["score"]
                             dead_enemies.append(e)
@@ -1413,6 +1536,12 @@ class BoothBlaster:
         again.center = (WIDTH // 2 - w // 2 - gap // 2, cy)
         title.center = (WIDTH // 2 + w // 2 + gap // 2, cy)
         return again, title
+
+    def _abandon_initials(self) -> None:
+        """Walk-away high-score picker: skip the board, return to attract."""
+        self._entering_score = False
+        self._initials_picker = None
+        self._score_saved = False
 
     def _submit_initials(self) -> None:
         if is_practice_skin():
@@ -1567,7 +1696,12 @@ class BoothBlaster:
                     pass
                 # #endregion
                 continue
-            surface.blit(spr, spr.get_rect(center=(int(e.x), int(e.y))))
+            dest = spr.get_rect(center=(int(e.x), int(e.y)))
+            surface.blit(spr, dest)
+            if e.hit_flash > 0:
+                flashed = spr.copy()
+                flashed.fill((255, 255, 255, 170), special_flags=pygame.BLEND_RGBA_ADD)
+                surface.blit(flashed, dest)
 
         # Player
         if self.victory_timer <= 0 and (self.player.invuln <= 0 or int(self.player.invuln * 10) % 2 == 0):
@@ -1582,6 +1716,8 @@ class BoothBlaster:
                 spr = self._sprites["treat"]
             elif b.kind == "net":
                 spr = self._sprites["net"]
+            elif b.kind == "glow":
+                spr = self._sprites.get("glow_bolt") or self._sprites["enemy_bolt"]
             else:
                 spr = self._sprites["enemy_bolt"]
             surface.blit(spr, spr.get_rect(center=(int(b.x), int(b.y))))
@@ -1589,7 +1725,7 @@ class BoothBlaster:
         # HUD (cache font renders — WASM font.render every frame is costly)
         practice = is_practice_skin()
         lives_txt = "INF" if practice else str(self.player.lives)
-        hud = f"SCORE {self.score:05d}   LIVES {lives_txt}   WAVE {self.wave.index}/{CAMPAIGN_WAVES}"
+        hud = f"SCORE {self.score:05d}   LIVES {lives_txt}   {self._wave_hud_text()}"
         if practice:
             hud = f"{hud}   PRACTICE"
         if getattr(self, "_hud_key", None) != hud:
@@ -1606,6 +1742,7 @@ class BoothBlaster:
                 self._boss_hud_surf = self._font.render(label, True, ACCENT)
             # Below MUTE/TITLE chips so labels do not collide.
             surface.blit(self._boss_hud_surf, (_sx(40), _sx(160)))
+            self._draw_boss_hp_bars(surface, _sx(40), _sx(210))
 
         if self.won_wave_flash > 0:
             if self.wave.boss_pending:
@@ -1671,6 +1808,24 @@ class BoothBlaster:
 
         if self._paused:
             self._pause_menu.draw(surface)
+
+    def _draw_boss_hp_bars(self, surface: pygame.Surface, x: int, y: int) -> None:
+        ratios = self._boss_hp_ratios()
+        if not ratios:
+            return
+        bar_w = _sx(420) if len(ratios) == 1 else _sx(200)
+        bar_h = _sx(18)
+        gap = _sx(16)
+        for i, ratio in enumerate(ratios):
+            bx = x + i * (bar_w + gap)
+            bg = pygame.Rect(bx, y, bar_w, bar_h)
+            pygame.draw.rect(surface, (20, 16, 28), bg, border_radius=_sx(6))
+            pygame.draw.rect(surface, ACCENT, bg, width=2, border_radius=_sx(6))
+            fill_w = max(0, int((bar_w - 6) * ratio))
+            if fill_w > 0:
+                color = DANGER if ratio <= 0.33 else (ACCENT if ratio <= 0.66 else OK)
+                inner = pygame.Rect(bx + 3, y + 3, fill_w, bar_h - 6)
+                pygame.draw.rect(surface, color, inner, border_radius=_sx(4))
 
     def _draw_boss_callout(self, surface: pygame.Surface) -> None:
         """Large cheesy title card before each boss fight."""
@@ -1965,6 +2120,7 @@ class TitleScene:
         self._skin_preview: Optional[pygame.Surface] = None
         self._skin_label = ""
         self._skin_practice = False
+        self._title_pad_profile = None
         # #region agent log
         try:
             from core.debug_agent import agent_log
@@ -2382,6 +2538,14 @@ class TitleScene:
             return tip_text
         return "or press Space / Enter"
 
+    def _title_cache_stale(self) -> bool:
+        """True when skin or hot-plugged pad profile no longer matches the cache."""
+        return (
+            self._title_static is None
+            or self._title_static_skin != self._skin_index
+            or getattr(self, "_title_pad_profile", None) != primary_pad_profile()
+        )
+
     def _rebuild_title_static(self) -> None:
         """Cache gradient + fonts into one opaque surface (H7: 25-75ms/frame before)."""
         assert self._font and self._font_lg and self._font_sm
@@ -2442,12 +2606,13 @@ class TitleScene:
             import time as _t
 
             _t0 = _t.perf_counter()
-            _rebuild = self._title_static is None or self._title_static_skin != self._skin_index
+            _rebuild = self._title_cache_stale()
         except Exception:
             _t0 = 0.0
-            _rebuild = self._title_static is None or self._title_static_skin != self._skin_index
+            _rebuild = self._title_cache_stale()
         # #endregion
         if _rebuild:
+            self._title_pad_profile = primary_pad_profile()
             self._rebuild_title_static()
         if self._title_static is not None:
             surface.blit(self._title_static, (0, 0))
