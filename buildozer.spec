@@ -27,7 +27,8 @@ source.exclude_dirs = tests,bin,venv,.venv,.buildozer,.git,.github,.cursor,tools
 source.exclude_patterns = assets/reference/*,assets/reference/**/*,p4a-recipes/*,p4a-recipes/**/*,_*,debug-*.log,debug-*.png,debug-*.jpg,_apk_*,_apk_*/*
 
 # (str) Application versioning (method 1)
-version = 0.1.18
+# Bump every Play AAB. 0.1.20 is the API-36 / Android 16 target upload.
+version = 0.1.20
 
 # (list) Application requirements — no numpy/Pillow in the APK
 requirements = hostpython3==3.11.11,python3==3.11.11,pygame-ce
@@ -41,7 +42,9 @@ presplash.filename = %(source.dir)s/assets/sprites/splash_booth.png
 # (str) Icon of the application (Dobby sprite on brand plate)
 icon.filename = %(source.dir)s/assets/icon.png
 
-# (str) Supported orientation
+# Phone portrait. Android 16 ignores orientation lock on large screens (>=600dp);
+# do not add tablet orientation workarounds (Play rejects fighting that).
+# Edge-to-edge is mandatory at targetSdk 36; fullscreen already draws to the edges.
 orientation = portrait
 
 # (bool) Indicate if the application should be fullscreen or not
@@ -50,8 +53,8 @@ fullscreen = 1
 # (list) The Android archs to build for
 android.archs = arm64-v8a
 
-# (int) Target Android API
-android.api = 35
+# (int) Target / compile Android API (Play requires 36 as of 2026-08-31)
+android.api = 36
 
 # (int) Minimum API your APK / AAB will support.
 android.minapi = 24
@@ -75,7 +78,7 @@ p4a.local_recipes = ./p4a-recipes
 p4a.bootstrap = sdl2
 
 android.accept_sdk_license = True
-android.build_tools_version = 35.0.0
+android.build_tools_version = 36.0.0
 
 # Offline arcade. Do not add INTERNET — Data safety must match the binary.
 # Leave empty so p4a does not inject a network permission by default.

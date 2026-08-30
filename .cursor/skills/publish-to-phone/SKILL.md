@@ -84,7 +84,7 @@ yes | ~/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager \
   --sdk_root=$HOME/.buildozer/android/platform/android-sdk --licenses
 ~/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager \
   --sdk_root=$HOME/.buildozer/android/platform/android-sdk \
-  "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+  "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 cd ~/DobbyCatRomGame && buildozer android debug
 ```
 
@@ -105,7 +105,7 @@ cd ~/DobbyCatRomGame
 APK=$(ls bin/boothblaster-*-arm64-v8a-debug.apk | head -n1)
 SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
 NDK_ROOT="$HOME/.buildozer/android/platform/android-ndk-r28b"
-"$SDK_ROOT/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$APK"
+"$SDK_ROOT/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$APK"
 "$NDK_ROOT/build/tools/check_elf_alignment.sh" "$APK"
 ```
 

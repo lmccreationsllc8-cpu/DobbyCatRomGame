@@ -12,7 +12,7 @@ Buildozer / python-for-android do not run natively on Windows. Use **WSL2 Ubuntu
 Current `buildozer.spec` highlights:
 
 - App version: see `version` in `buildozer.spec` (bump every store upload)
-- Target API: Android 35; minimum API: Android 24
+- Target API: Android 36 (Android 16); minimum API: Android 24
 - ABI: `arm64-v8a`
 - NDK: r28b, with `p4a.branch = develop`, for 16 KB page-size support
 - Runtime: Python 3.11.11 and the local `pygame-ce` recipe
@@ -88,7 +88,7 @@ cd /mnt/c/Users/Dad/Documents/DobbyCatRomGame
 buildozer android debug
 ```
 
-First build downloads Android API 35 and NDK r28b, then compiles pygame-ce via the local recipe in `p4a-recipes/pygame-ce` — expect a long wait. Later builds are faster. `p4a.branch = develop` supplies the NDK r28 / 16 KB page-size toolchain support used by this project.
+First build downloads Android API 36 and NDK r28b, then compiles pygame-ce via the local recipe in `p4a-recipes/pygame-ce` — expect a long wait. Later builds are faster. `p4a.branch = develop` supplies the NDK r28 / 16 KB page-size toolchain support used by this project.
 
 If the first run stops on “Aidl not found” / licenses, accept licenses then rebuild:
 
@@ -97,7 +97,7 @@ yes | ~/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager \
   --sdk_root=$HOME/.buildozer/android/platform/android-sdk --licenses
 ~/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager \
   --sdk_root=$HOME/.buildozer/android/platform/android-sdk \
-  "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+  "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 buildozer android debug
 ```
 
@@ -130,7 +130,7 @@ APK=$(ls bin/boothblaster-*-arm64-v8a-debug.apk | head -n1)
 SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
 NDK_ROOT="$HOME/.buildozer/android/platform/android-ndk-r28b"
 
-"$SDK_ROOT/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$APK"
+"$SDK_ROOT/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$APK"
 "$NDK_ROOT/build/tools/check_elf_alignment.sh" "$APK"
 ```
 
@@ -147,7 +147,8 @@ Package id: `org.dobbycat.boothblaster` (portrait, arm64-v8a).
 
 ## Notes
 
-- Debug sideload APKs are debug-flagged. Play uploads must use the **release AAB** path in [play-store-release.md](play-store-release.md).
+- Debug sideload APKs are debug-flagged. Play uploads must use the **release AAB** path in [play-store-release.md](play-store-release.md). Release AABs must not be `application-debuggable`.
+- Target / compile SDK is API 36 (Android 16). Edge-to-edge is required at that target; the game is already fullscreen. Portrait lock applies on phones; Android 16 ignores it on large screens (>=600dp) — do not add tablet orientation workarounds.
 - APK requirements are pinned host/runtime Python 3.11.11 plus `pygame-ce` only (no numpy / Pillow).
 - Android packaging keeps WAV and OGG audio but excludes `assets/reference`, development tools, tests, docs, and investigation helpers.
 - Keyboard + gamepad still work on desktop; phone uses touch + Android Back (hold for quit).
