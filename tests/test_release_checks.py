@@ -214,6 +214,33 @@ class PlayStorePrepTests(unittest.TestCase):
         self.assertEqual(assigned, [""])
         self.assertTrue(all("INTERNET" not in value for value in assigned))
 
+    def test_buildozer_targets_android_16(self) -> None:
+        """Play rejects new apps/updates that do not target API 36 after 2026-08-31."""
+        spec = (ROOT / "buildozer.spec").read_text(encoding="utf-8")
+        assigned: dict[str, str] = {}
+        for line in spec.splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or "=" not in stripped:
+                continue
+            key, _, value = stripped.partition("=")
+            assigned[key.strip()] = value.strip()
+
+        self.assertEqual(assigned.get("android.api"), "36")
+        self.assertEqual(assigned.get("android.minapi"), "24")
+        self.assertEqual(assigned.get("android.ndk"), "28b")
+        self.assertEqual(assigned.get("android.archs"), "arm64-v8a")
+        self.assertEqual(assigned.get("orientation"), "portrait")
+        self.assertEqual(assigned.get("android.release_artifact"), "aab")
+        parts = [int(p) for p in assigned.get("version", "0").split(".")]
+        self.assertGreaterEqual(parts, [0, 1, 20])
+        self.assertNotIn("android.debuggable", assigned)
+        self.assertNotRegex(spec, r"(?im)^\s*android\.debuggable\s*=")
+        self.assertTrue(all("INTERNET" not in value for value in assigned.values()))
+
+        play_doc = (ROOT / "docs" / "play-store-release.md").read_text(encoding="utf-8")
+        self.assertIn("targetSdkVersion:'36'", play_doc)
+        self.assertNotIn("targetSdkVersion:'35'", play_doc)
+
 
 if __name__ == "__main__":
     unittest.main()

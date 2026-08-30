@@ -95,7 +95,7 @@ Confirm:
 
 - [ ] not `application-debuggable`
 - [ ] `native-code: 'arm64-v8a'`
-- [ ] `targetSdkVersion:'35'` / `sdkVersion:'24'`
+- [ ] `targetSdkVersion:'36'` / `sdkVersion:'24'`
 - [ ] no `INTERNET` (or any unexpected) permission
 
 ## 4. Play Console (first weekend)
